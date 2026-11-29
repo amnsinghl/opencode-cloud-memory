@@ -35,8 +35,12 @@ Use OpenCode **2.4.2**. Install the published npm package with OpenCode's
 [plugin manager](https://opencode.ai/docs/plugins#manage):
 
 ```sh
-opencode plugin add @amansinghal/opencode-cloud-memory@0.1.0
+opencode plugin add opencode-cloud-memory
 ```
+
+Use `opencode-cloud-memory@0.1.0` to pin this npm version. The original scoped
+release remains available as `@amansinghal/opencode-cloud-memory@0.1.0`.
+Install only one copy because both names load the same plugin ID.
 
 Alternatively, install a pinned revision directly from GitHub:
 
