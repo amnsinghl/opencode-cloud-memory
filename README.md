@@ -69,7 +69,8 @@ embedding endpoint below before expecting automatic recall or capture.
 
    | Database | Guide | Plugin setting |
    |---|---|---|
-   | Qdrant (local or managed) | [Qdrant setup](docs/setup/qdrant.md) | `OCM_PROVIDER=qdrant` |
+   | Qdrant Cloud (hosted) | [Qdrant Cloud setup](docs/setup/qdrant.md#qdrant-cloud-hosted) | `OCM_PROVIDER=qdrant`, hosted HTTPS `OCM_QDRANT_URL`, and `OCM_QDRANT_KEY` |
+   | Local Qdrant | [Local Qdrant setup](docs/setup/qdrant.md#local-qdrant) | `OCM_PROVIDER=qdrant` |
    | PostgreSQL + pgvector (self-managed) | [pgvector setup](docs/setup/pgvector.md) | `OCM_PROVIDER=pgvector` |
    | Azure Database for PostgreSQL Flexible Server | [Azure setup](docs/setup/azure.md) | `OCM_PROVIDER=pgvector` |
    | Amazon RDS for PostgreSQL | [AWS setup](docs/setup/aws.md) | `OCM_PROVIDER=pgvector` |

@@ -3,7 +3,39 @@
 Install the plugin from the [README](../../README.md#install-in-opencode--no-clone-needed)
 and choose an [embedding model](embeddings.md). The example uses 768 dimensions.
 
-1. **Start Qdrant or select an existing instance.** For a local trial with Docker:
+## Qdrant Cloud (hosted)
+
+1. In the [Qdrant Cloud Console](https://cloud.qdrant.io/), open **Clusters**,
+   select your cluster, and copy its **Cluster Endpoint** from the cluster
+   details. Use the HTTPS REST base URL, not the console URL, Cloud Management
+   API, Cluster UI path, or gRPC port `6334`. REST works on `443` (the default
+   for HTTPS) or `6333`; see [Qdrant’s connection guide](https://qdrant.tech/documentation/cloud/cluster-access/).
+2. In the Cluster UI, create a dedicated collection such as `opencode_memory`
+   with **unnamed cosine vectors**. Set the size to your embedding dimension
+   (768 for the Ollama example). If filtered queries require an index, add a
+   `keyword` payload index on `scope`.
+3. On the cluster’s **API Keys** page, create a [Database API key](https://qdrant.tech/documentation/cloud/authentication/),
+   not a Cloud Management Key. Grant read access for recall and write access
+   only if you enable capture. Restrict it to the collection where supported.
+   Inject it as `OCM_QDRANT_KEY` in the OpenCode server environment; do not put
+   it in project configuration or in the URL.
+4. Set these variables on the OpenCode server alongside the embedding variables.
+   Replace the example hostname with your copied endpoint:
+
+   ```sh
+   export OCM_PROVIDER=qdrant
+   export OCM_QDRANT_URL='https://your-cluster-id.us-east-1.aws.cloud.qdrant.io'
+   export OCM_QDRANT_COLLECTION=opencode_memory
+   # Supply OCM_QDRANT_KEY through your server environment or secret manager.
+   ```
+
+   Supply only the base URL: the plugin adds `/collections/...` itself. If
+   the cluster has client IP restrictions, allow the OpenCode server’s egress
+   address. Follow the [verification checklist](verify.md).
+
+## Local Qdrant
+
+1. **Start Qdrant.** For a local trial with Docker:
 
    ```sh
    docker run --name ocm-qdrant -d -p 127.0.0.1:6333:6333 \
@@ -11,9 +43,7 @@ and choose an [embedding model](embeddings.md). The example uses 768 dimensions.
    curl -fsS http://127.0.0.1:6333/readyz
    ```
 
-   The example is unauthenticated and bound to loopback. For a managed or
-   remote instance, use its HTTPS REST endpoint and inject `OCM_QDRANT_KEY`
-   privately. For Qdrant Cloud, use the **cluster endpoint**, not the dashboard URL.
+   The example is unauthenticated and bound to loopback.
 
 2. **Create a dedicated collection** with unnamed cosine vectors. For local
    Qdrant, run this once, changing `size` to match your embeddings if needed:
@@ -23,8 +53,7 @@ and choose an [embedding model](embeddings.md). The example uses 768 dimensions.
      --header 'Content-Type: application/json' --data '{"vectors":{"size":768,"distance":"Cosine"}}'
    ```
 
-   On managed Qdrant use the dashboard or authenticated REST API to create the
-   same collection settings. If filtered queries require an index, create a
+   If filtered queries require an index, create a
    `keyword` payload index on `scope` (locally: `PUT /collections/opencode_memory/index?wait=true`
    with `{"field_name":"scope","field_schema":"keyword"}`). The plugin
    does not provision the collection or indexes.
@@ -36,9 +65,5 @@ and choose an [embedding model](embeddings.md). The example uses 768 dimensions.
    export OCM_QDRANT_URL=http://127.0.0.1:6333
    export OCM_QDRANT_COLLECTION=opencode_memory
    ```
-
-   For remote Qdrant substitute the HTTPS cluster URL. Use a collection-limited
-   credential where available; recall requires read access and optional
-   capture requires upsert access.
 
 4. Follow the [verification checklist](verify.md).
