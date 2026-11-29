@@ -5,57 +5,84 @@ Qdrant or PostgreSQL + pgvector database. The plugin retrieves matching notes
 before a prompt, supplies bounded reference context on model continuations,
 and can save distilled notes after successful turns.
 
-## Set up
+## Features
 
-1. Use OpenCode **2.4.2**. Clone this repository and run `npm ci` in it.
-2. Register its absolute path in OpenCode `opencode.json(c)`:
+| Feature | What you get |
+|---|---|
+| **Automatic recall** | Searches saved notes by meaning once per admitted prompt. No manual tool call or generation-model request is needed for recall. |
+| **Bounded context** | Injects up to four relevant notes as untrusted reference material and reuses the result across tool continuations. |
+| **Cross-session learning** | With capture enabled, extracts up to three short decisions, preferences, procedures, or findings after an eligible successful turn. The extraction uses the session's selected model. |
+| **Bring your own storage** | Qdrant or PostgreSQL + pgvector. Azure Flexible Server and Amazon RDS are configuration targets for pgvector, not separately tested integrations. |
+| **Bring your own embeddings** | An OpenAI-compatible embeddings endpoint, including local Ollama. Storage and embeddings are configured separately. |
+| **Project scope** | Uses the OpenCode project ID by default. Set `OCM_SCOPE` to intentionally share notes across projects. Scope is a search filter, not an authorization boundary. |
+| **Capture controls** | Writes are off by default. When enabled, only allowlisted agents can capture, child sessions are excluded, and reasoning and tool results are not included in the extraction input. |
+| **Session opt-out** | `<no-memory>` or `[no-memory]` disables automatic recall and capture for the session, without deleting prior notes. `<private>` blocks and common credential patterns are filtered on a best-effort basis. |
+| **Retry and deduplication** | Content-derived IDs prevent duplicate records on retry. A pending draft can resume after a failed write without re-extracting its notes. |
+| **Fails open** | Database or embedding failures do not block ordinary OpenCode work. `cloud_memory_status` reports local counters without dumping stored notes. |
 
-   ```json
-   { "plugins": ["/absolute/path/to/opencode-cloud-memory"] }
-   ```
+**Example:** In one session, record the decision to use Ruff for Python linting
+with capture enabled. In a later session in the same project, ask how to lint
+Python. The plugin can surface that decision before the model answers, without
+you restating it or reopening the old chat.
 
-3. Give the **OpenCode server process** the following environment. Without
-   `OCM_PROVIDER`, the plugin is inert. Set credentials in your own process
-   environment or secret manager, not in repository files or CLI arguments.
+This plugin does not include a web UI, a user-profile engine, hybrid keyword
+search, automatic consolidation or supersession, or native Azure AI Search,
+AWS OpenSearch, or S3 Vectors adapters.
 
-   ```sh
-   export OCM_PROVIDER=qdrant             # or pgvector
-   export OCM_EMBED_URL=http://127.0.0.1:11434/v1
-   export OCM_EMBED_MODEL=nomic-embed-text
-   export OCM_EMBED_DIMENSIONS=768
-   ```
+## Install in OpenCode — no clone needed
 
-   The example assumes Ollama already serves `nomic-embed-text`. Any compatible
-   `/v1/embeddings` endpoint can be configured; `OCM_EMBED_KEY` optionally supplies
-   a bearer token. Remote HTTP endpoints are rejected; use HTTPS remotely.
-   Use one embedding model and dimension per dedicated collection/table.
+Use OpenCode **2.4.2**. Install the [published npm package](https://www.npmjs.com/package/opencode-cloud-memory) with OpenCode's
+[plugin manager](https://opencode.ai/docs/plugins#manage):
 
-4. Provision the storage before opening a session:
+```sh
+opencode plugin add opencode-cloud-memory
+```
 
-   | Provider | Settings | Provisioning |
+Use `opencode-cloud-memory@0.1.0` to pin this npm version. The original scoped
+release remains available as `@amansinghal/opencode-cloud-memory@0.1.0`.
+Install only one copy because both names load the same plugin ID.
+
+Alternatively, install a pinned revision directly from GitHub:
+
+```sh
+opencode plugin add 'github:amnsinghl/opencode-cloud-memory#89dcad6af546e4e13ca8b6692f3efeb30773d8dc'
+```
+
+OpenCode installs the selected package and its dependencies and adds it to your
+user configuration. No manual checkout or `npm ci` is needed.
+For project-only installation, add the package to the `plugins` array in the
+project's `opencode.json` or `opencode.jsonc` instead:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": ["opencode-cloud-memory@0.1.0"]
+}
+```
+
+Installation does not enable storage by itself. Configure the database and
+embedding endpoint below before expecting automatic recall or capture.
+
+## Set up storage and embeddings
+
+1. Choose a database:
+
+   | Database | Guide | Plugin setting |
    |---|---|---|
-   | Qdrant | `OCM_QDRANT_URL` (defaults to `http://127.0.0.1:6333`), `OCM_QDRANT_COLLECTION` (defaults to `opencode_memory`), optional `OCM_QDRANT_KEY` | Create a **dedicated** collection with unnamed cosine vectors of the configured dimension. For deployments requiring payload indexes for filtered search, add a keyword index on `scope`. |
-   | PostgreSQL + pgvector | `OCM_PG_URL` (PostgreSQL connection string) | Apply [`examples/pgvector.sql`](examples/pgvector.sql) to a dedicated database, adjusting `vector(768)` to your dimensions. Use verified TLS for remote Postgres. Give the runtime role `SELECT` and `INSERT` on the table. |
+   | Qdrant (local or managed) | [Qdrant setup](docs/setup/qdrant.md) | `OCM_PROVIDER=qdrant` |
+   | PostgreSQL + pgvector (self-managed) | [pgvector setup](docs/setup/pgvector.md) | `OCM_PROVIDER=pgvector` |
+   | Azure Database for PostgreSQL Flexible Server | [Azure setup](docs/setup/azure.md) | `OCM_PROVIDER=pgvector` |
+   | Amazon RDS for PostgreSQL | [AWS setup](docs/setup/aws.md) | `OCM_PROVIDER=pgvector` |
 
-   Local Qdrant provisioning example, without credentials:
+2. [Configure embeddings](docs/setup/embeddings.md). Ollama is an option on
+   any of these databases; the vector dimension must match on both sides.
+3. [Verify recall and optionally enable capture](docs/setup/verify.md).
+   Set the environment on the **OpenCode server**, not just the client.
 
-   ```sh
-   curl --fail-with-body --request PUT http://127.0.0.1:6333/collections/opencode_memory \
-     --header 'Content-Type: application/json' --data '{"vectors":{"size":768,"distance":"Cosine"}}'
-   ```
-
-5. To opt into writes, also set `OCM_CAPTURE=1` and
-   `OCM_CAPTURE_AGENTS=build` (comma-separated, using your actual agent IDs).
-   Capture uses OpenCode's selected model once per eligible completed turn;
-   inference may be billable and may send the filtered excerpt to that model's
-   provider. No database or embedding key is passed to the extraction model.
-
-The OpenCode tool `cloud_memory_status` reports local counters without exposing
-memory text. `OCM_SCOPE` may be set to deliberately share memory across projects;
-otherwise retrieval is filtered by the current OpenCode project ID. This is
-logical partitioning, **not an authorization boundary**. Separate databases
-and credentials for mutually untrusted users. This is not a migration tool for
-existing collections; don't point it at someone else's collection or schema.
+No manual repository clone is needed for any guide. Azure and AWS use the
+existing `pgvector` adapter; the cloud configurations are documented but have
+not been live-tested. These setup guides are also available on
+[GitHub](https://github.com/amnsinghl/opencode-cloud-memory/tree/main/docs/setup).
 
 ## Behavior and limits
 
