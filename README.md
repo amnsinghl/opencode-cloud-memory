@@ -29,16 +29,23 @@ This plugin does not include a web UI, a user-profile engine, hybrid keyword
 search, automatic consolidation or supersession, or native Azure AI Search,
 AWS OpenSearch, or S3 Vectors adapters.
 
-## Set up
+## Install in OpenCode — no clone needed
 
-1. Use OpenCode **2.4.2**. Clone this repository and run `npm ci` in it.
-2. Register its absolute path in OpenCode `opencode.json(c)`:
+Use OpenCode **2.4.2**. Install the plugin directly from GitHub with OpenCode's
+[plugin manager](https://opencode.ai/docs/plugins#manage):
 
-   ```json
-   { "plugins": ["/absolute/path/to/opencode-cloud-memory"] }
-   ```
+```sh
+opencode plugin add 'github:amnsinghl/opencode-cloud-memory#89dcad6af546e4e13ca8b6692f3efeb30773d8dc'
+```
 
-3. Give the **OpenCode server process** the following environment. Without
+OpenCode installs the pinned revision and its dependencies and adds it to your
+user configuration. No manual checkout, `npm ci`, or npm release is needed.
+For project-only installation, add the same GitHub spec to the `plugins`
+array in the project's `opencode.json` or `opencode.jsonc` instead.
+
+## Set up storage and embeddings
+
+1. Give the **OpenCode server process** the following environment. Without
    `OCM_PROVIDER`, the plugin is inert. Set credentials in your own process
    environment or secret manager, not in repository files or CLI arguments.
 
@@ -54,7 +61,7 @@ AWS OpenSearch, or S3 Vectors adapters.
    a bearer token. Remote HTTP endpoints are rejected; use HTTPS remotely.
    Use one embedding model and dimension per dedicated collection/table.
 
-4. Provision the storage before opening a session:
+2. Provision the storage before opening a session:
 
    | Provider | Settings | Provisioning |
    |---|---|---|
@@ -68,11 +75,15 @@ AWS OpenSearch, or S3 Vectors adapters.
      --header 'Content-Type: application/json' --data '{"vectors":{"size":768,"distance":"Cosine"}}'
    ```
 
-5. To opt into writes, also set `OCM_CAPTURE=1` and
+3. To opt into writes, also set `OCM_CAPTURE=1` and
    `OCM_CAPTURE_AGENTS=build` (comma-separated, using your actual agent IDs).
    Capture uses OpenCode's selected model once per eligible completed turn;
    inference may be billable and may send the filtered excerpt to that model's
    provider. No database or embedding key is passed to the extraction model.
+
+Run `opencode plugin list` to check that the plugin is installed. In an
+OpenCode session, ask it to call `cloud_memory_status` to check that the
+configured backend is active and whether recall requests are succeeding.
 
 The OpenCode tool `cloud_memory_status` reports local counters without exposing
 memory text. `OCM_SCOPE` may be set to deliberately share memory across projects;
@@ -92,16 +103,22 @@ the shared setup. No cloud-specific plugin or SDK is needed for this route.
 | **AWS** | Create or use [Amazon RDS for PostgreSQL](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-extensions.html) on an engine version that provides `pgvector`. If the parameter group restricts extensions, allow `vector`. Use the RDS instance endpoint and permit TCP 5432 from the OpenCode host or its security group, preferably over private connectivity. Use the applicable [Amazon RDS CA bundle](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html). |
 
 1. **Initialize the database.** Create a dedicated database such as
-   `opencode_memory`. From this checkout, apply the schema using a provisioning
+   `opencode_memory`. Download just the schema, not the repository:
+
+   ```sh
+   curl -fsSLo pgvector.sql https://raw.githubusercontent.com/amnsinghl/opencode-cloud-memory/89dcad6af546e4e13ca8b6692f3efeb30773d8dc/examples/pgvector.sql
+   ```
+
+   Review the downloaded SQL, then apply it using a provisioning
    account authorized to install the `vector` extension and create tables.
    Replace the host, user, and CA file below; `psql -W` prompts for the password.
    If your embedding model doesn't return 768 dimensions, adjust `vector(768)`
-   in the SQL before applying it.
+   in `pgvector.sql` before applying it.
 
    ```sh
    PGSSLMODE=verify-full PGSSLROOTCERT=/path/to/cloud-ca.pem \
      psql -h DB_HOST -p 5432 -U DB_SETUP_USER -d opencode_memory -W \
-     -v ON_ERROR_STOP=1 -f examples/pgvector.sql
+     -v ON_ERROR_STOP=1 -f pgvector.sql
    ```
 
 2. **Grant only runtime access.** Create a separate password-authenticated login
