@@ -35,7 +35,7 @@ and can save distilled notes after successful turns.
    | Provider | Settings | Provisioning |
    |---|---|---|
    | Qdrant | `OCM_QDRANT_URL` (defaults to `http://127.0.0.1:6333`), `OCM_QDRANT_COLLECTION` (defaults to `opencode_memory`), optional `OCM_QDRANT_KEY` | Create a **dedicated** collection with unnamed cosine vectors of the configured dimension. For deployments requiring payload indexes for filtered search, add a keyword index on `scope`. |
-   | PostgreSQL + pgvector | `OCM_PG_URL` (PostgreSQL connection string) | Apply [`examples/pgvector.sql`](examples/pgvector.sql) to a dedicated database, adjusting `vector(768)` to your dimensions. Use verified TLS for remote Postgres. Give the runtime role `SELECT` and `INSERT` on the table. |
+   | PostgreSQL + pgvector | `OCM_PG_URL` (PostgreSQL connection string) | Apply [`examples/pgvector.sql`](examples/pgvector.sql) to a dedicated database, adjusting `vector(768)` to your dimensions. See [managed PostgreSQL setup](#managed-postgresql-on-azure-or-aws) for TLS and permissions. |
 
    Local Qdrant provisioning example, without credentials:
 
@@ -56,6 +56,65 @@ otherwise retrieval is filtered by the current OpenCode project ID. This is
 logical partitioning, **not an authorization boundary**. Separate databases
 and credentials for mutually untrusted users. This is not a migration tool for
 existing collections; don't point it at someone else's collection or schema.
+
+## Managed PostgreSQL on Azure or AWS
+
+Both clouds use `OCM_PROVIDER=pgvector`. Choose the route below, then follow
+the shared setup. No cloud-specific plugin or SDK is needed for this route.
+
+| Cloud | Database preparation |
+|---|---|
+| **Azure** | Create or use an [Azure Database for PostgreSQL Flexible Server](https://learn.microsoft.com/en-us/azure/postgresql/extensions/how-to-use-pgvector). In **Server parameters**, add `vector` to `azure.extensions` without removing existing entries. Use the server's PostgreSQL hostname and configure a private route or a narrowly scoped firewall rule for the OpenCode host. Use the CA trust chain in the [Azure TLS guide](https://learn.microsoft.com/en-us/azure/postgresql/security/security-tls). |
+| **AWS** | Create or use [Amazon RDS for PostgreSQL](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-extensions.html) on an engine version that provides `pgvector`. If the parameter group restricts extensions, allow `vector`. Use the RDS instance endpoint and permit TCP 5432 from the OpenCode host or its security group, preferably over private connectivity. Use the applicable [Amazon RDS CA bundle](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html). |
+
+1. **Initialize the database.** Create a dedicated database such as
+   `opencode_memory`. From this checkout, apply the schema using a provisioning
+   account authorized to install the `vector` extension and create tables.
+   Replace the host, user, and CA file below; `psql -W` prompts for the password.
+   If your embedding model doesn't return 768 dimensions, adjust `vector(768)`
+   in the SQL before applying it.
+
+   ```sh
+   PGSSLMODE=verify-full PGSSLROOTCERT=/path/to/cloud-ca.pem \
+     psql -h DB_HOST -p 5432 -U DB_SETUP_USER -d opencode_memory -W \
+     -v ON_ERROR_STOP=1 -f examples/pgvector.sql
+   ```
+
+2. **Grant only runtime access.** Create a separate password-authenticated login
+   role, for example `ocm_runtime`, through your database admin tooling. Then
+   grant it access to the default schema and the memory table. The plugin
+   doesn't need extension, DDL, update, or delete privileges.
+
+   ```sql
+   GRANT CONNECT ON DATABASE opencode_memory TO ocm_runtime;
+   GRANT USAGE ON SCHEMA public TO ocm_runtime;
+   GRANT SELECT, INSERT ON public.ocm_memories TO ocm_runtime;
+   ```
+
+3. **Configure the OpenCode server.** Set `OCM_PROVIDER=pgvector` and inject
+   `OCM_PG_URL` through your secret manager or process environment. The URL has
+   this shape (placeholders only; percent-encode the password and any reserved
+   URL characters in the CA path):
+
+   ```text
+   postgresql://ocm_runtime:PERCENT_ENCODED_PASSWORD@DB_HOST:5432/opencode_memory?sslmode=verify-full&sslrootcert=%2Fpath%2Fto%2Fcloud-ca.pem
+   ```
+
+   Use the provider's DNS hostname, not an IP address, for hostname verification.
+   The CA file and database must be reachable **from the OpenCode server**. Keep
+   `OCM_EMBED_URL`, `OCM_EMBED_MODEL`, and `OCM_EMBED_DIMENSIONS` set as above;
+   embeddings can still run locally through Ollama on either cloud setup.
+
+4. **Smoke test with non-sensitive text.** Open a session and send a prompt,
+   then check `cloud_memory_status`: `provider` should be `pgvector` and `recall`
+   should increase even when an empty database returns no matches. To verify
+   writes, opt in to capture for the test agent, state a durable test decision,
+   and confirm `saved` increases and a row appears in `public.ocm_memories`.
+
+The adapter was tested locally with the real `pgvector` extension; these cloud
+setups have not been live-tested. Azure managed identity, AWS IAM database
+authentication, Azure AI Search, OpenSearch, S3 Vectors, and native Bedrock
+embeddings are not implemented by this plugin.
 
 ## Behavior and limits
 
