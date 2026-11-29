@@ -31,7 +31,7 @@ AWS OpenSearch, or S3 Vectors adapters.
 
 ## Install in OpenCode — no clone needed
 
-Use OpenCode **2.4.2**. Install the published npm package with OpenCode's
+Use OpenCode **2.4.2**. Install the [published npm package](https://www.npmjs.com/package/opencode-cloud-memory) with OpenCode's
 [plugin manager](https://opencode.ai/docs/plugins#manage):
 
 ```sh
@@ -50,8 +50,18 @@ opencode plugin add 'github:amnsinghl/opencode-cloud-memory#89dcad6af546e4e13ca8
 
 OpenCode installs the selected package and its dependencies and adds it to your
 user configuration. No manual checkout or `npm ci` is needed.
-For project-only installation, add the same npm or GitHub spec to the `plugins`
-array in the project's `opencode.json` or `opencode.jsonc` instead.
+For project-only installation, add the package to the `plugins` array in the
+project's `opencode.json` or `opencode.jsonc` instead:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": ["opencode-cloud-memory@0.1.0"]
+}
+```
+
+Installation does not enable storage by itself. Configure the database and
+embedding endpoint below before expecting automatic recall or capture.
 
 ## Set up storage and embeddings
 
