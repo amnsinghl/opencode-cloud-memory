@@ -1,5 +1,5 @@
 {
-  "name": "@amnsinghl/opencode-cloud-memory",
+  "name": "@amansinghal/opencode-cloud-memory",
   "version": "0.1.0",
   "description": "Automatic OpenCode V2 memory with user-controlled vector storage",
   "type": "module",
