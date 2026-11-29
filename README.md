@@ -5,6 +5,30 @@ Qdrant or PostgreSQL + pgvector database. The plugin retrieves matching notes
 before a prompt, supplies bounded reference context on model continuations,
 and can save distilled notes after successful turns.
 
+## Features
+
+| Feature | What you get |
+|---|---|
+| **Automatic recall** | Searches saved notes by meaning once per admitted prompt. No manual tool call or generation-model request is needed for recall. |
+| **Bounded context** | Injects up to four relevant notes as untrusted reference material and reuses the result across tool continuations. |
+| **Cross-session learning** | With capture enabled, extracts up to three short decisions, preferences, procedures, or findings after an eligible successful turn. The extraction uses the session's selected model. |
+| **Bring your own storage** | Qdrant or PostgreSQL + pgvector. Azure Flexible Server and Amazon RDS are configuration targets for pgvector, not separately tested integrations. |
+| **Bring your own embeddings** | An OpenAI-compatible embeddings endpoint, including local Ollama. Storage and embeddings are configured separately. |
+| **Project scope** | Uses the OpenCode project ID by default. Set `OCM_SCOPE` to intentionally share notes across projects. Scope is a search filter, not an authorization boundary. |
+| **Capture controls** | Writes are off by default. When enabled, only allowlisted agents can capture, child sessions are excluded, and reasoning and tool results are not included in the extraction input. |
+| **Session opt-out** | `<no-memory>` or `[no-memory]` disables automatic recall and capture for the session, without deleting prior notes. `<private>` blocks and common credential patterns are filtered on a best-effort basis. |
+| **Retry and deduplication** | Content-derived IDs prevent duplicate records on retry. A pending draft can resume after a failed write without re-extracting its notes. |
+| **Fails open** | Database or embedding failures do not block ordinary OpenCode work. `cloud_memory_status` reports local counters without dumping stored notes. |
+
+**Example:** In one session, record the decision to use Ruff for Python linting
+with capture enabled. In a later session in the same project, ask how to lint
+Python. The plugin can surface that decision before the model answers, without
+you restating it or reopening the old chat.
+
+This plugin does not include a web UI, a user-profile engine, hybrid keyword
+search, automatic consolidation or supersession, or native Azure AI Search,
+AWS OpenSearch, or S3 Vectors adapters.
+
 ## Set up
 
 1. Use OpenCode **2.4.2**. Clone this repository and run `npm ci` in it.
